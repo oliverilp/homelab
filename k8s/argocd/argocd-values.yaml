@@ -66,7 +66,11 @@ repoServer:
       cpu: 10m
       memory: 250Mi
     limits:
-      memory: 250Mi
+      # Both replicas OOMKilled 2026-11-24 06:03 at 250Mi: a manifest-cache miss ran
+      # `helm pull --repo prometheus-community` for kube-prometheus-stack and
+      # blackbox-exporter concurrently; each parses the 6.8MB index.yaml at ~185Mi RSS
+      # (measured), on top of ~170Mi baseline peak. Subprocesses share the cgroup.
+      memory: 640Mi
 
 controller:
   metrics:
