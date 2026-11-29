@@ -90,7 +90,11 @@ cephClusterSpec:
         cpu: "250m"
         memory: "512Mi"
       limits:
-        memory: "1Gi"
+        # Active mgr leaks ~5Mi/h linearly from start (standbys flat at ~170Mi);
+        # at 1Gi it OOMKilled every ~6.5d (2026-11-17, 11-24) → HomelabContainerOOMKilled
+        # + mgr failover. 2Gi stretches that to ~13d; the leaking
+        # module (dashboard/prometheus/iostat/nfs) is not yet identified.
+        memory: "2Gi"
     osd:
       requests:
         cpu: "500m"
