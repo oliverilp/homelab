@@ -161,10 +161,10 @@ The Gateway API CRDs (standard channel) are managed via GitOps in
 Application (sync-wave -35, before Traefik). No manual step is required once
 the app-of-apps is deployed.
 
-> **Note:** Traefik v3.7+ (chart v40) requires Gateway API **v1.5.x**, where
-> `TLSRoute` graduated to the standard channel. With older CRDs (e.g. v1.4.0)
-> the gateway provider's informer cache fails to sync and Traefik serves its
-> default self-signed certificate. To bump the version, replace the bundle in
+> **Note:** Traefik v3.8+ (chart v43) requires Gateway API **v1.7.x**, where
+> `TCPRoute` graduated to the standard channel (v3.7 needed v1.5.x for
+> `TLSRoute`). With older CRDs the gateway provider's informer cache fails to
+> sync and Traefik serves its default self-signed certificate. To bump the version, replace the bundle in
 > `k8s/gateway-api/` with the new `standard-install-<version>.yaml` from
 > https://github.com/kubernetes-sigs/gateway-api/releases.
 
@@ -173,7 +173,7 @@ manually (server-side apply is required — the schemas exceed kubectl's
 client-side annotation limit):
 
 ```bash
-kubectl apply --server-side -f k8s/gateway-api/standard-install-v1.5.1.yaml
+kubectl apply --server-side -f k8s/gateway-api/standard-install-v1.7.0.yaml
 ```
 
 ### 5. Install CloudNative-PG Operator

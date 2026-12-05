@@ -59,7 +59,7 @@ Nextcloud + Collabora, Immich (photos), Jellyfin (media), Stump (ebooks), Vaultw
 │   │   ├── *-egress-networkpolicy.yaml # Egress policy
 │   │   ├── *-pdb.yaml                 # PodDisruptionBudget
 │   │   └── *-values.yaml              # Helm values, referenced by the ArgoCD app
-│   ├── gateway-api/              # Pinned Gateway API CRDs (standard-install-v1.5.1.yaml)
+│   ├── gateway-api/              # Pinned Gateway API CRDs (standard-install-v1.7.0.yaml)
 │   ├── rook-ceph/                # Ceph operator, cluster, CSI driver values
 │   ├── local-path-storage/       # local-path provisioner
 │   ├── monitoring/               # Prometheus stack values, dashboards, alert rules

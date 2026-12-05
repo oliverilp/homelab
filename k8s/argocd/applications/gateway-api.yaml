@@ -1,8 +1,10 @@
 # Gateway API CRDs (standard channel)
 # Installed via GitOps instead of manual kubectl apply (see BOOTSTRAP.MD).
-# TLSRoute graduated to the standard channel in Gateway API v1.5.0, which
-# Traefik v3.7+ (chart v40) requires; without it the gateway provider's
-# informer cache fails to sync and Traefik serves its default certificate.
+# Version-coupled to Traefik: v3.7 (chart v40) needs v1.5+ (TLSRoute standard),
+# v3.8 (chart v43) needs v1.7+ (TCPRoute standard, watched unconditionally).
+# A missing CRD stalls the gateway provider's informer cache and Traefik serves
+# its default certificate on every gateway. The bundled safe-upgrades
+# ValidatingAdmissionPolicy rejects older bundles, so downgrades need it removed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
