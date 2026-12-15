@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stump
-          image: aaronleopold/stump:latest@sha256:3f9ab90b52200b614df2fa14696f1c1e8cb036db8c33998559f0dabdfcdb8230
+          image: aaronleopold/stump:latest@sha256:04ac4931a3b9686269b315124972cf84e6dd6a26850a2e91f5c032c720a8f0ee
           ports:
             - name: http
               containerPort: 10801
