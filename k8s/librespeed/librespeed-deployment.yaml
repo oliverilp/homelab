@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: librespeed
-          image: ghcr.io/librespeed/speedtest:6.3.2-alpine@sha256:59c88999a366d7a870b98bc9e5899c5b3888fe067205b1ef9097b3d0f34d22f3
+          image: ghcr.io/librespeed/speedtest:6.3.3-alpine@sha256:acf4ea631f78c3047f0edec4185ae55cea655895ec8cf3eb4ddd8d7a1928b698
           ports:
             - containerPort: 8080
               name: http
