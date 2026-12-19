@@ -1,7 +1,7 @@
 # Ingress: default deny. The only ways in are the internal Traefik (web/git
-# over HTTPS, git over SSH), Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly
-# replication, and the Dragonfly operator. No public Traefik, no node CIDR.
-# Phase 3 adds argocd-repo-server → 3000.
+# over HTTPS, git over SSH), Argo CD's repo-server, Prometheus, kubelet probes,
+# Gitea → its Dragonfly, Dragonfly replication, and the Dragonfly operator.
+# No public Traefik, no node CIDR.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -39,6 +39,32 @@ spec:
       port: 3000
     - protocol: TCP
       port: 2222  # SSH (TCPRoute)
+
+---
+# Argo CD clones http://git.oliverilp.ee:3000/… straight to gitea-http's
+# ClusterIP (hostAliases in argocd-values.yaml). Only the repo-server runs git.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-argocd-repo-server
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: argocd
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: argocd-repo-server
+    ports:
+    - protocol: TCP
+      port: 3000
 
 ---
 # /metrics scrape (gitea-servicemonitor.yaml), Prometheus pods only.

@@ -4,6 +4,14 @@ global:
   networkPolicy:
     create: true
 
+  # repoURL http://git.oliverilp.ee:3000/… → gitea-http's pinned ClusterIP
+  # (gitea-values.yaml): no Traefik or WAN DNS in the deploy path. The host must
+  # equal Gitea's ROOT_URL host, which webhooks match on (scheme/port may differ).
+  hostAliases:
+    - ip: 10.96.0.30
+      hostnames:
+        - git.oliverilp.ee
+
 configs:
   cm:
     url: "https://argocd.oliverilp.ee"
