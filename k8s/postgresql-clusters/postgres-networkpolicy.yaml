@@ -121,6 +121,17 @@ spec:
     ports:
     - protocol: TCP
       port: 5432
+  # Gitea pods only, not its Dragonfly pods.
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gitea
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gitea
+    ports:
+    - protocol: TCP
+      port: 5432
   - from:
     - namespaceSelector:
         matchLabels:

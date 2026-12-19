@@ -1,0 +1,42 @@
+# Cluster default collation is fine: Gitea's docs suggest en_US.UTF-8 but accept
+# any libc collation.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: gitea-database
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgres-apps
+  name: gitea
+  owner: gitea
+  encoding: UTF8
+  databaseReclaimPolicy: retain
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: postgres-apps-gitea-auth-es
+  namespace: postgresql
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: bitwarden-secrets-manager
+    kind: ClusterSecretStore
+  target:
+    name: postgres-apps-gitea-auth
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/basic-auth
+      data:
+        username: gitea
+        password: "{{ .password }}"
+  data:
+    # Same Bitwarden secret as [database] PASSWD in k8s/gitea/gitea-external-secrets.yaml.
+    - secretKey: password
+      remoteRef:
+        key: "7e48b425-112b-4955-a598-b52500aa7769"
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: Fetch
+        nullBytePolicy: Ignore

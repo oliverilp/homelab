@@ -1,0 +1,23 @@
+# /metrics on gitea-http, bearer token from gitea-metrics-token (= [metrics] TOKEN).
+# The chart's ServiceMonitor only adds auth for a plain-text token in values.
+# gitea-ssh carries the same labels but has no port named http, so only
+# gitea-http yields targets.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: gitea
+  namespace: gitea
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+      app.kubernetes.io/instance: gitea
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 60s
+      authorization:
+        type: Bearer
+        credentials:
+          name: gitea-metrics-token
+          key: token

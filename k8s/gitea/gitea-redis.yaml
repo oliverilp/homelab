@@ -1,0 +1,40 @@
+# Cache (db 0), sessions (1), queues (2) and the cross-replica global lock (3).
+apiVersion: dragonflydb.io/v1alpha1
+kind: Dragonfly
+metadata:
+  name: gitea-dragonfly
+  namespace: gitea
+  labels:
+    app.kubernetes.io/name: dragonfly
+    app.kubernetes.io/instance: gitea-dragonfly
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/part-of: gitea
+    app.kubernetes.io/managed-by: gitea
+spec:
+  image: ghcr.io/dragonflydb/dragonfly:v1.40.2@sha256:18afa43e911f1dff18c7d1eb452361876d9702bb1cdff5c5d75c69617a4065c9
+  replicas: 2
+  args:
+    - --proactor_threads=1
+  authentication:
+    passwordFromSecret:
+      name: gitea-redis-auth
+      key: password
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: gitea-dragonfly
+          topologyKey: kubernetes.io/hostname

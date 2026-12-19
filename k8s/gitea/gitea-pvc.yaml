@@ -1,0 +1,14 @@
+# /data: repositories, LFS, packages, attachments, avatars, Actions logs and
+# app.ini. Shared by both replicas → RWX. Picked up by k8s/volume-snapshots.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitea-data-pvc
+  namespace: gitea
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ceph-filesystem
+  resources:
+    requests:
+      storage: 20Gi

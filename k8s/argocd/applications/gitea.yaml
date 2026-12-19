@@ -1,0 +1,47 @@
+# Wave 15: after the postgres-apps role/database (10), before the apps (20+)
+# that will later build or deploy from it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitea
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+spec:
+  project: default
+  sources:
+    - repoURL: https://dl.gitea.com/charts/
+      chart: gitea
+      # Pre-release: no 13.0.0 GA yet. Take GA when it ships.
+      targetRevision: 13.0.0-rc8
+      helm:
+        releaseName: gitea
+        valueFiles:
+          - $values/k8s/gitea/gitea-values.yaml
+    - repoURL: "git@github.com:oliverilp/homelab.git"
+      targetRevision: HEAD
+      ref: values
+    - repoURL: "git@github.com:oliverilp/homelab.git"
+      path: k8s/gitea
+      targetRevision: HEAD
+      directory:
+        exclude: gitea-values.yaml
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: gitea
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

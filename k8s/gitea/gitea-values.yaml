@@ -1,0 +1,223 @@
+# Gitea: official chart 13.x, wired to the shared postgres-apps CNPG cluster and a
+# dedicated Dragonfly. Chart's CNPG/valkey subcharts off. Every secret app.ini
+# value comes from gitea-external-secrets.yaml (gitea-app-ini).
+
+deployment:
+  # → 2 after first boot (persistence.new.accessModes is already RWX for the
+  # chart's replicas > 1 assertion).
+  replicas: 1
+  annotations:
+    # ESO-managed Secrets carry no chart checksum; restart on change.
+    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth"
+
+  gitea:
+    image: &image
+      registry: docker.gitea.com
+      repository: gitea
+      # ≥ 28.0.0 for CVE-2026-94205 (Actions approval bypass). The chart
+      # appends -rootless.
+      tag: "28.5.0"
+      rootless: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 192Mi
+      limits:
+        memory: 1Gi
+    # Also the fallback for every chart-managed init container.
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      # Writes go to /data (PVC) and /tmp (emptyDir); HOME=/data/gitea/git.
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+
+  # Init containers default to the chart's appVersion; keep them on the same tag.
+  initDirectories:
+    image: *image
+  initAppIni:
+    image: *image
+    config:
+      # Rebuild app.ini from values + gitea-app-ini on every start, keeping only
+      # the four secret keys; nothing set in the UI's ini survives.
+      rebuild: true
+  initConfigureGPG:
+    image: *image
+  initConfigureGitea:
+    image: *image
+
+  # Chart default is fsGroup only; the rest makes the pod pass PSA restricted.
+  securityContext:
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+  # One replica per worker. Honor: cordoned/NotReady workers don't count as
+  # empty domains. pod-template-hash: surge pods don't count against the old ones.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      nodeTaintsPolicy: Honor
+      matchLabelKeys:
+        - pod-template-hash
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: gitea
+          app.kubernetes.io/instance: gitea
+
+initContainers:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+persistence:
+  enabled: true
+  existingPersistentVolumeClaim:
+    enabled: true
+    persistentVolumeClaimName: gitea-data-pvc  # gitea-pvc.yaml
+  new:
+    # Unused with an existing PVC, but the chart refuses replicas > 1 unless
+    # accessModes[0] is ReadWriteMany.
+    accessModes:
+      - ReadWriteMany
+
+service:
+  http:
+    # Pinned in the static band (10.96.0.0/24 of 10.96.0.0/12), so dynamic
+    # allocation never takes it. Phase 3: Argo's hostAliases maps
+    # git.oliverilp.ee here. Immutable: changing it recreates the Service.
+    clusterIP: 10.96.0.30
+  # The chart always renders the headless gitea-ssh Service; nothing listens
+  # behind it while SSH is disabled.
+
+# maxUnavailable, not minAvailable: never blocks a drain at 1 replica.
+podDisruptionBudget:
+  maxUnavailable: 1
+
+secrets:
+  admin:
+    existingSecret:
+      enabled: true
+      secretName: gitea-admin
+
+gitea:
+  metrics:
+    # TOKEN comes from gitea-app-ini. ServiceMonitor is gitea-servicemonitor.yaml:
+    # the chart's only adds bearer auth for a plain-text gitea.metrics.token.
+    enabled: true
+
+  # Each key becomes `gitea admin auth add-oauth|update-oauth --<kebab-case> "<value>"`,
+  # re-synced on every start. key/secret come from the gitea-oauth Secret.
+  oauth:
+    - name: Authentik  # part of the callback path: /user/oauth2/Authentik/callback
+      provider: openidConnect
+      existingSecret: gitea-oauth
+      autoDiscoverUrl: https://auth.oliverilp.ee/application/o/gitea/.well-known/openid-configuration
+      scopes: "openid,email,profile,groups"  # comma-split by the CLI; same set as Argo
+      groupClaimName: groups
+      adminGroup: Homelab Owners
+      requiredClaimName: groups
+      requiredClaimValue: Homelab Owners
+
+  additionalConfigSources:
+    - secret:
+        secretName: gitea-app-ini
+
+  config:
+    server:
+      DOMAIN: git.oliverilp.ee
+      ROOT_URL: https://git.oliverilp.ee/
+      LFS_START_SERVER: true
+      # HTTPS only for now. OFFLINE_MODE no longer exists in 28; Gravatar is off
+      # by default (picture.disable_gravatar).
+      DISABLE_SSH: true
+      START_SSH_SERVER: false
+    database:
+      DB_TYPE: postgres
+      HOST: postgres-apps-rw.postgresql.svc.cluster.local:5432
+      NAME: gitea
+      USER: gitea
+      # CNPG serves TLS; verify-full would need postgres-apps-ca from the
+      # postgresql namespace.
+      SSL_MODE: require
+    # Connection strings: gitea-app-ini.
+    cache:
+      ADAPTER: redis
+    session:
+      PROVIDER: redis
+      COOKIE_SECURE: true
+    queue:
+      TYPE: redis
+    global_lock:
+      SERVICE_TYPE: redis
+    indexer:
+      ISSUE_INDEXER_TYPE: db
+      REPO_INDEXER_ENABLED: false
+    service:
+      # DISABLE_REGISTRATION=true would also block OIDC auto-registration. This
+      # allows external sign-ups only, and Authentik's required claim limits
+      # those to Homelab Owners.
+      DISABLE_REGISTRATION: false
+      ALLOW_ONLY_EXTERNAL_REGISTRATION: true
+      SHOW_REGISTRATION_BUTTON: false
+      REQUIRE_SIGNIN_VIEW: true
+      DEFAULT_KEEP_EMAIL_PRIVATE: true
+    oauth2_client:
+      ENABLE_AUTO_REGISTRATION: true
+      USERNAME: preferred_username
+    repository:
+      DEFAULT_PRIVATE: private
+    security:
+      # Webhooks and OAuth clients. Lax: public hosts pass, private ones need an
+      # IP/CIDR entry; a host name never covers a private address in 28, so
+      # argocd-server.argocd.svc… alone would block the Phase 3 webhook. Service
+      # CIDR on :80; Cilium egress (argocd-server:8080 only) is the real limit.
+      # Replaces [webhook] ALLOWED_HOST_LIST, deprecated in 28.
+      EGRESS_MODE: lax
+      ALLOWED_HOST_LIST: "10.96.0.0/12:80"
+    migrations:
+      # Migrations and mirrors. Replaces ALLOWED_DOMAINS (deprecated in 28).
+      # Strict: only github.com and its subdomains, on 80/443.
+      EGRESS_MODE: strict
+      ALLOWED_HOST_LIST: github.com
+    actions:
+      ENABLED: true
+      DEFAULT_ACTIONS_URL: self
+    packages:
+      ENABLED: true
+    cron.update_checker:
+      ENABLED: false
+
+  # Readiness checks DB + cache (/api/healthz). Liveness stays tcpSocket so a
+  # Postgres or Dragonfly blip doesn't restart-loop Gitea.
+  readinessProbe:
+    httpGet:
+      path: /api/healthz
+      port: http
+    initialDelaySeconds: 5
+    timeoutSeconds: 3
+    periodSeconds: 10
+    failureThreshold: 3
+
+ingress:
+  # Gateway API HTTPRoute instead — see gitea-gateway.yaml.
+  enabled: false

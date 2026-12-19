@@ -1,0 +1,173 @@
+# Egress: default deny. Internet only to auth.oliverilp.ee (OIDC) and GitHub
+# (Phase 2 import + push mirror), via toFQDNs. Gitea's own [security] and
+# [migrations] egress lists (gitea-values.yaml) are the second layer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: gitea
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+
+---
+# DNS through Cilium's proxy, which toFQDNs needs to learn the IPs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-cilium-dns-egress
+  namespace: gitea
+spec:
+  endpointSelector: {}
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        "k8s:io.kubernetes.pod.namespace": kube-system
+        "k8s:k8s-app": kube-dns
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchPattern: "*"
+
+---
+# postgres-apps instances only (not postgres-immich).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgresql-egress
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: postgresql
+      podSelector:
+        matchLabels:
+          cnpg.io/cluster: postgres-apps
+    ports:
+    - protocol: TCP
+      port: 5432
+
+---
+# Gitea → Dragonfly, and replica → master replication.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dragonfly-egress
+  namespace: gitea
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: gitea-dragonfly
+          app.kubernetes.io/name: dragonfly
+    ports:
+    - protocol: TCP
+      port: 6379
+
+---
+# OIDC discovery, token and userinfo calls against the public Authentik
+# hostname (same pattern as stump).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-authentik-fqdn-egress
+  namespace: gitea
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  egress:
+  - toFQDNs:
+    - matchName: auth.oliverilp.ee
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-authentik-egress
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: authentik
+
+---
+# Phase 2: GitHub import (git + REST API) and the push mirror. Release assets
+# and issue attachments come from *.githubusercontent.com, which is not
+# allowed here (nor in [migrations] ALLOWED_HOST_LIST).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-github-fqdn-egress
+  namespace: gitea
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  egress:
+  - toFQDNs:
+    - matchName: github.com
+    toPorts:
+    - ports:
+      - port: "22"
+        protocol: TCP
+      - port: "443"
+        protocol: TCP
+  - toFQDNs:
+    - matchName: api.github.com
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+
+---
+# Phase 3: push webhook → http://argocd-server.argocd.svc.cluster.local/api/webhook
+# (Service :80 → pod :8080; Cilium translates before policy, so the pod port).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-argocd-webhook-egress
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: argocd
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: argocd-server
+    ports:
+    - protocol: TCP
+      port: 8080

@@ -1,0 +1,138 @@
+# Ingress: default deny. The only ways in are the internal Traefik (web/git
+# over HTTPS), Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly
+# replication, and the Dragonfly operator. No public Traefik, no node CIDR.
+# Phase 3 adds argocd-repo-server → 3000.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: gitea
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+
+---
+# Internal Traefik pods only (traefik-instance=internal): the public Traefik
+# shares the namespace, so a namespaceSelector alone would let it in too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-internal
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+      podSelector:
+        matchLabels:
+          traefik-instance: internal
+    ports:
+    - protocol: TCP
+      port: 3000
+
+---
+# /metrics scrape (gitea-servicemonitor.yaml), Prometheus pods only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 3000
+
+---
+# Kubelet probes (httpGet /api/healthz, tcpSocket). Cilium's allow-localhost
+# default already permits this; explicit so the policy survives that default
+# changing. `host` only — not remote-node, so other nodes can't reach the pod.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-kubelet-probes
+  namespace: gitea
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea
+  ingress:
+  - fromEntities:
+    - host
+    toPorts:
+    - ports:
+      - port: "3000"
+        protocol: TCP
+
+---
+# Gitea → Dragonfly, and master ↔ replica replication.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dragonfly-clients
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app: gitea-dragonfly
+      app.kubernetes.io/name: dragonfly
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gitea
+    - podSelector:
+        matchLabels:
+          app: gitea-dragonfly
+          app.kubernetes.io/name: dragonfly
+    ports:
+    - protocol: TCP
+      port: 6379
+
+---
+# Without this the operator can't configure replication → Service has no
+# endpoints → Gitea's readiness fails (see the authentik Dragonfly incident).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dragonfly-operator
+  namespace: gitea
+spec:
+  podSelector:
+    matchLabels:
+      app: gitea-dragonfly
+      app.kubernetes.io/name: dragonfly
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: dragonfly-operator-system
+    ports:
+    - protocol: TCP
+      port: 6379
+    - protocol: TCP
+      port: 9999
