@@ -1,5 +1,5 @@
 # Ingress: default deny. The only ways in are the internal Traefik (web/git
-# over HTTPS), Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly
+# over HTTPS, git over SSH), Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly
 # replication, and the Dragonfly operator. No public Traefik, no node CIDR.
 # Phase 3 adds argocd-repo-server → 3000.
 apiVersion: networking.k8s.io/v1
@@ -37,6 +37,8 @@ spec:
     ports:
     - protocol: TCP
       port: 3000
+    - protocol: TCP
+      port: 2222  # SSH (TCPRoute)
 
 ---
 # /metrics scrape (gitea-servicemonitor.yaml), Prometheus pods only.

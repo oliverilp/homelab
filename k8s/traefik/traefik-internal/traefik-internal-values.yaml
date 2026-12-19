@@ -21,6 +21,14 @@ ports:
   websecure:
     http3:
       enabled: false
+  # Gitea SSH: 10.1.20.51:22 → TCPRoute k8s/gitea/gitea-gateway.yaml. The Gateway
+  # listener port must equal `port` (the entrypoint), not exposedPort.
+  ssh:
+    port: 2222
+    exposedPort: 22
+    protocol: TCP
+    expose:
+      default: true
 
 gateway:
   enabled: false

@@ -19,3 +19,19 @@ spec:
       backendRefs:
         - name: gitea-http
           port: 3000
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: gitea-ssh-route
+  namespace: gitea
+spec:
+  parentRefs:
+    - name: traefik-internal-gateway
+      namespace: traefik
+      sectionName: ssh
+  rules:
+    - backendRefs:
+        - name: gitea-ssh
+          port: 22

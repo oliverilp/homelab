@@ -8,7 +8,7 @@ deployment:
   annotations:
     # Chart checksums only the OAuth settings: ESO Secrets, the inline config
     # (gitea-inline-config) and the init scripts (gitea-init) restart nothing on change.
-    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth,gitea-inline-config,gitea-init"
+    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth,gitea-ssh-host-key,gitea-inline-config,gitea-init"
 
   gitea:
     image: &image
@@ -35,6 +35,18 @@ deployment:
       runAsNonRoot: true
       runAsUser: 1000
       runAsGroup: 1000
+    volumeMounts:
+      - name: ssh-host-key
+        mountPath: /etc/gitea/ssh
+        readOnly: true
+
+  # Pinned SSH host key (gitea-external-secrets.yaml). 0440 + fsGroup 1000: uid
+  # 1000 reads it via the group.
+  volumes:
+    - name: ssh-host-key
+      secret:
+        secretName: gitea-ssh-host-key
+        defaultMode: 0440
 
   # Init containers default to the chart's appVersion; keep them on the same tag.
   initDirectories:
@@ -106,8 +118,8 @@ service:
     # allocation never takes it. Phase 3: Argo's hostAliases maps
     # git.oliverilp.ee here. Immutable: changing it recreates the Service.
     clusterIP: 10.96.0.30
-  # The chart always renders the headless gitea-ssh Service; nothing listens
-  # behind it while SSH is disabled.
+  # The chart's headless gitea-ssh Service (22 → 2222) is the TCPRoute backend
+  # (gitea-gateway.yaml); Traefik routes to the EndpointSlices, so headless is fine.
 
 # maxUnavailable, not minAvailable: never blocks a drain at 1 replica.
 podDisruptionBudget:
@@ -147,10 +159,18 @@ gitea:
       DOMAIN: git.oliverilp.ee
       ROOT_URL: https://git.oliverilp.ee/
       LFS_START_SERVER: true
-      # HTTPS only for now. OFFLINE_MODE no longer exists in 28; Gravatar is off
-      # by default (picture.disable_gravatar).
-      DISABLE_SSH: true
-      START_SSH_SERVER: false
+      # OFFLINE_MODE no longer exists in 28; Gravatar is off by default
+      # (picture.disable_gravatar).
+      # SSH: Gitea's built-in server (the rootless image has no sshd), reached via
+      # the internal Traefik's ssh entrypoint: git@git.oliverilp.ee:<owner>/<repo>.git.
+      DISABLE_SSH: false
+      START_SSH_SERVER: true
+      SSH_DOMAIN: git.oliverilp.ee
+      SSH_PORT: 22  # clone URLs: Traefik's exposed port
+      # uid 1000 can't bind 22. Must be explicit: with START_SSH_SERVER set, rc8's
+      # helper skips its default, which is SSH_PORT anyway (not 2222 as the README says).
+      SSH_LISTEN_PORT: 2222
+      SSH_SERVER_HOST_KEYS: /etc/gitea/ssh/ssh_host_ed25519_key
     database:
       DB_TYPE: postgres
       HOST: postgres-apps-rw.postgresql.svc.cluster.local:5432

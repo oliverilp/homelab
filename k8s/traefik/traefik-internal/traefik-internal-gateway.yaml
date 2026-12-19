@@ -31,3 +31,16 @@ spec:
         certificateRefs:
           - name: oliverilp-certificate-secret
             namespace: cert-manager
+    # Gitea SSH (exposed as :22). No hostname on a TCP listener, so whatever
+    # attaches owns the port: gitea namespace only.
+    - name: ssh
+      port: 2222
+      protocol: TCP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitea
+        kinds:
+          - kind: TCPRoute
