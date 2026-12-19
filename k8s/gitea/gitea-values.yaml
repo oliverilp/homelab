@@ -3,12 +3,12 @@
 # value comes from gitea-external-secrets.yaml (gitea-app-ini).
 
 deployment:
-  # → 2 after first boot (persistence.new.accessModes is already RWX for the
-  # chart's replicas > 1 assertion).
-  replicas: 1
+  # Chart's replicas > 1 assertion needs persistence.new.accessModes RWX.
+  replicas: 2
   annotations:
-    # ESO-managed Secrets carry no chart checksum; restart on change.
-    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth"
+    # Chart checksums only the OAuth settings: ESO Secrets, the inline config
+    # (gitea-inline-config) and the init scripts (gitea-init) restart nothing on change.
+    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth,gitea-inline-config,gitea-init"
 
   gitea:
     image: &image
@@ -181,6 +181,17 @@ gitea:
       SHOW_REGISTRATION_BUTTON: false
       REQUIRE_SIGNIN_VIEW: true
       DEFAULT_KEEP_EMAIL_PRIVATE: true
+      # Authentik-only login. The form flag also makes POST /user/login return 403;
+      # basic auth=false rejects passwords on API/git but still accepts tokens.
+      # With form and passkeys off, /user/login redirects straight to Authentik.
+      # gitea-admin keeps its Bitwarden password for break-glass, with Argo down:
+      #   kubectl -n gitea set env deploy/gitea -c init-app-ini GITEA__service__ENABLE_PASSWORD_SIGNIN_FORM=true
+      # (init-container env overrides all config; Argo self-heal drops it later).
+      # The new pod still needs Authentik discovery (configure-gitea). With no restart:
+      #   kubectl -n gitea exec deploy/gitea -c gitea -- gitea admin user generate-access-token -u gitea-admin -t breakglass --scopes all --raw
+      ENABLE_PASSWORD_SIGNIN_FORM: false
+      ENABLE_BASIC_AUTHENTICATION: false
+      ENABLE_PASSKEY_AUTHENTICATION: false
     oauth2_client:
       ENABLE_AUTO_REGISTRATION: true
       USERNAME: preferred_username
