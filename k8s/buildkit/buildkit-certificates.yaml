@@ -1,0 +1,68 @@
+# mTLS for buildkitd's tcp://:1234: a private CA (same pattern as
+# k8s/cert-manager/external-secrets-certificate.yaml), the server cert here and
+# the client cert in k8s/gitea-runner. buildkitd trusts any client cert this CA
+# signs, so only cluster admins (who can create Certificates) can mint one.
+# ClusterIssuer, not a namespaced one: the client Secret must live in
+# gitea-runner, where job pods mount it.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: buildkit-bootstrap-issuer
+spec:
+  selfSigned: {}
+---
+# CA key lives in cert-manager's cluster resource namespace, where a CA
+# ClusterIssuer reads it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: buildkit-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: buildkit-ca
+  secretName: buildkit-ca
+  duration: 87600h    # 10y
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: buildkit-bootstrap-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: buildkit-ca-issuer
+spec:
+  ca:
+    secretName: buildkit-ca
+---
+# Clients connect to tcp://buildkitd.buildkit.svc.cluster.local:1234; buildx's
+# remote driver verifies that name (servername defaults to the endpoint host).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: buildkitd
+  namespace: buildkit
+spec:
+  secretName: buildkitd-tls
+  commonName: buildkitd.buildkit.svc.cluster.local
+  dnsNames:
+    - buildkitd.buildkit.svc.cluster.local
+    - buildkitd.buildkit.svc
+    - buildkitd.buildkit
+  usages:
+    - server auth
+  duration: 2160h    # 90d; Reloader restarts buildkitd on renewal
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: buildkit-ca-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io

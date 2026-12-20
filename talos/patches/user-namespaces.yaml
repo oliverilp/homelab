@@ -1,0 +1,19 @@
+---
+# Workers only (--config-patch-worker). Rootless BuildKit (k8s/buildkit) runs
+# under rootlesskit, which needs unprivileged user namespaces.
+#
+# Talos ships user.max_user_namespaces=0 (KSPP hardening; kernel default 99687),
+# which blocks every new user namespace, root's included. 11255 is the value in
+# Talos' own user-namespace guide.
+#
+# Who can create one once this is set: kubelet runs seccompDefault=true, and
+# RuntimeDefault only allows clone/unshare(CLONE_NEWUSER) with CAP_SYS_ADMIN.
+# PSA baseline forbids both Unconfined seccomp and SYS_ADMIN, so only pods in
+# privileged namespaces can (kube-system, rook-ceph, monitoring,
+# local-path-storage, buildkit), plus kubelet for hostUsers: false pods.
+#
+# Live apply, no reboot:
+#   talosctl -n 10.1.20.21,10.1.20.22,10.1.20.23 patch mc --patch @patches/user-namespaces.yaml
+machine:
+  sysctls:
+    user.max_user_namespaces: "11255"

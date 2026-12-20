@@ -1,0 +1,95 @@
+# Egress: default deny. buildkitd pulls base images, runs RUN steps in its own
+# network namespace (rootlesskit --net=host default) and pushes the result, so
+# this is the allowlist for everything a build fetches. Start strict; add from
+# Hubble drops:
+#   hubble observe -n buildkit --verdict DROPPED
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: buildkit
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+
+---
+# DNS through Cilium's proxy, which toFQDNs needs to learn the IPs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-cilium-dns-egress
+  namespace: buildkit
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+
+---
+# Push/pull git.oliverilp.ee (Gitea registry): resolves to 10.1.20.51, which
+# Cilium translates to the internal Traefik pods (:8443) before policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-internal-egress
+  namespace: buildkit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: buildkitd
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              traefik-instance: internal
+      ports:
+        - protocol: TCP
+          port: 8443
+
+---
+# Docker Hub (mkv-strip's python base image). Blob downloads redirect to a CDN
+# that varies (cloudfront seen 2026-12-20; cloudflare and R2 per Docker's
+# allowlist docs). deb.debian.org: apt in RUN steps, plain http by default.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-build-fqdn-egress
+  namespace: buildkit
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: buildkitd
+  egress:
+    - toFQDNs:
+        - matchName: registry-1.docker.io
+        - matchName: auth.docker.io
+        - matchName: production.cloudflare.docker.com
+        - matchName: production.cloudfront.docker.com
+        - matchName: docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: deb.debian.org
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP

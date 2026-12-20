@@ -1,0 +1,58 @@
+# Ingress: default deny. Job pods have no ingress at all (services share the
+# pod's localhost). The runner accepts only its own job pods, on the transfer
+# and cache ports, plus kubelet probes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: gitea-runner
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+---
+# docs/kubernetes.md selects on com.gitea.runner.uuid, which changes with every
+# re-registration. managed-by=gitea-runner is equivalent here: one runner, and
+# only its SA creates pods in this namespace. The transfer server also serves a
+# copy only to its job pod's IP.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runner-from-jobs
+  namespace: gitea-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea-runner
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: gitea-runner
+      ports:
+        - protocol: TCP
+          port: 8088  # cache.port (actions/cache, artifacts)
+        - protocol: TCP
+          port: 8089  # kubernetes.transfer.port
+
+---
+# /healthz and /readyz on the metrics port. `host` only, not remote-node.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-kubelet-probes
+  namespace: gitea-runner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea-runner
+  ingress:
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "9101"
+              protocol: TCP

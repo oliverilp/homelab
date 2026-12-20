@@ -1,0 +1,134 @@
+# Rootless buildkitd, from examples/kubernetes/deployment+service.rootless.yaml
+# @ v0.35.2. Gitea job pods build through it with buildx's remote driver, so
+# no job ever gets a Docker daemon or privileges.
+# Needs user.max_user_namespaces > 0 on the workers (talos/patches/user-namespaces.yaml).
+# StatefulSet: RWO ceph-block cache, no Multi-Attach on rollout.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: buildkitd
+  namespace: buildkit
+  labels:
+    app.kubernetes.io/name: buildkitd
+  annotations:
+    # cert-manager renews buildkitd-tls every ~60d; buildkitd reads it only at start.
+    secret.reloader.stakater.com/reload: "buildkitd-tls"
+spec:
+  serviceName: buildkitd
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: buildkitd
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: buildkitd
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # PVC is root:1000 g+w; uid 1000 is root inside rootlesskit's namespace.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: buildkitd
+          image: moby/buildkit:v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585
+          # ENTRYPOINT is `rootlesskit buildkitd`.
+          args:
+            - --addr
+            - unix:///run/user/1000/buildkit/buildkitd.sock
+            - --addr
+            - tcp://0.0.0.0:1234
+            - --tlscacert
+            - /certs/ca.crt
+            - --tlscert
+            - /certs/tls.crt
+            - --tlskey
+            - /certs/tls.key
+            # Kubernetes can't unmask /proc for the nested PID namespace (procMount
+            # Unmasked needs hostUsers: false). Cost: build steps share buildkitd's
+            # PID namespace and can signal it. Trusted workflows only.
+            - --oci-worker-no-process-sandbox
+            # MB "reserved,free,max": GC keeps 1GB, frees down to 2GB free, caps at 7GB.
+            - --oci-worker-gc-keepstorage=1000,2000,7000
+          ports:
+            - name: buildkitd
+              containerPort: 1234
+              protocol: TCP
+          # Over the unix socket (BUILDKIT_HOST in the image).
+          readinessProbe:
+            exec:
+              command: ["buildctl", "debug", "workers"]
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          livenessProbe:
+            exec:
+              command: ["buildctl", "debug", "workers"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 3Gi
+          securityContext:
+            # Unconfined: rootlesskit needs unshare(CLONE_NEWUSER) and mount, which
+            # RuntimeDefault denies without CAP_SYS_ADMIN. No AppArmor on Talos
+            # (LSMs: lockdown,capability,yama,selinux,safesetid,bpf,landlock).
+            seccompProfile:
+              type: Unconfined
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            # Must stay true: newuidmap/newgidmap carry file caps (Alpine
+            # shadow --with-fcaps), which no_new_privs disables, and multi-uid
+            # mapping then fails ("write to uid_map failed").
+            allowPrivilegeEscalation: true
+            # Bounding set: only what those file caps need. Inside the user
+            # namespace rootlesskit gets a full set anyway.
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - SETUID
+                - SETGID
+          volumeMounts:
+            - name: certs
+              mountPath: /certs
+              readOnly: true
+            # Must be a real mount (rootless rbind of the image VOLUME fails).
+            - name: cache
+              mountPath: /home/user/.local/share/buildkit
+      volumes:
+        - name: certs
+          secret:
+            secretName: buildkitd-tls
+            defaultMode: 0440
+        - name: cache
+          persistentVolumeClaim:
+            claimName: buildkit-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: buildkitd
+  namespace: buildkit
+  labels:
+    app.kubernetes.io/name: buildkitd
+spec:
+  selector:
+    app.kubernetes.io/name: buildkitd
+  ports:
+    - name: buildkitd
+      port: 1234
+      targetPort: buildkitd
+      protocol: TCP

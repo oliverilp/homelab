@@ -1,0 +1,86 @@
+# Gitea Actions 28.5. Runs as a job pod (runner label ubuntu-latest, k8s/gitea-runner):
+# no Docker daemon there, builds go to the rootless buildkitd over mTLS
+# (k8s/buildkit), which also pushes. Its layer cache persists on a PVC, so no
+# cache import/export. amd64 only.
+# No commit-back: Renovate bumps the digest in k8s/mkv-strip (Phase 5).
+name: Build mkv-strip image
+
+on:
+  pull_request:
+    paths:
+      - jobs/mkv-strip/**
+      - .gitea/workflows/mkv-strip-image.yaml
+  push:
+    branches:
+      - main
+    paths:
+      - jobs/mkv-strip/**
+      - .gitea/workflows/mkv-strip-image.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mkv-strip-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: git.oliverilp.ee/oliverilp/mkv-strip
+  # The server cert's SAN; buildx's remote driver verifies the endpoint host.
+  BUILDKIT_ENDPOINT: tcp://buildkitd.buildkit.svc.cluster.local:1234
+  # cert-manager Secret buildkit-client-tls, mounted by the runner's pod_template.
+  BUILDKIT_CERTS: /etc/buildkit/certs
+
+jobs:
+  # One job: the test stage gates the push, and both share buildkitd's cache.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      # Pull mirror of github.com/actions/checkout (DEFAULT_ACTIONS_URL=self).
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Use the remote BuildKit
+        shell: bash
+        run: |
+          docker buildx create --name buildkitd --driver remote \
+            --driver-opt "cacert=${BUILDKIT_CERTS}/ca.crt,cert=${BUILDKIT_CERTS}/tls.crt,key=${BUILDKIT_CERTS}/tls.key" \
+            --use "${BUILDKIT_ENDPOINT}"
+          docker buildx inspect --bootstrap
+
+      - name: Run mkv-strip tests
+        shell: bash
+        run: |
+          docker buildx build --target test --output type=cacheonly \
+            -f jobs/mkv-strip/Dockerfile jobs/mkv-strip
+
+      # The job token can't push packages in 28.5 (no package scope, and only the
+      # owner writes to a user namespace): PACKAGES_TOKEN is an oliverilp PAT with
+      # write:package only. Never exposed to pull_request runs.
+      - name: Log in to the Gitea registry
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          printf '%s' "${PACKAGES_TOKEN}" | docker login git.oliverilp.ee -u "${GITHUB_REPOSITORY_OWNER}" --password-stdin
+
+      - name: Build and publish image
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          tag="$(TZ=Europe/Tallinn date '+%Y.%-m.%-d')"
+          # server_url is ROOT_URL with its trailing slash.
+          source="${GITHUB_SERVER_URL%/}/${GITHUB_REPOSITORY}"
+          docker buildx build --push --target runtime \
+            -f jobs/mkv-strip/Dockerfile \
+            -t "${IMAGE_NAME}:${tag}" \
+            -t "${IMAGE_NAME}:latest" \
+            --label "org.opencontainers.image.source=${source}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${tag}" \
+            --metadata-file /tmp/build-metadata.json \
+            jobs/mkv-strip
+          digest="$(jq -r '."containerimage.digest"' /tmp/build-metadata.json)"
+          echo "Published ${IMAGE_NAME}:${tag}@${digest}" | tee -a "${GITHUB_STEP_SUMMARY}"

@@ -87,11 +87,12 @@ Nextcloud + Collabora, Immich (photos), Jellyfin (media), Stump (ebooks), Vaultw
 │   │                             # interface-names, kubelet-certificates, kubelet-nodeip,
 │   │                             # kubelet-image-gc, vip, metrics, control-plane-resources,
 │   │                             # storage-net-worker-0{1,2,3} (per-node Ceph 10G NIC)
+│   │                             # user-namespaces (workers; rootless BuildKit)
 │   ├── out/                      # Generated configurations (gitignored)
 │   └── secrets.yaml              # Cluster secrets (gitignored)
 ├── jobs/mkv-strip/               # Source + Dockerfile for the mkv-strip container
 ├── docker/gatus/                 # Compose stack for the external Gatus status page
-├── .github/workflows/            # mkv-strip image build
+├── .gitea/workflows/             # Gitea Actions: mkv-strip image build
 ├── talos-upgrade.sh              # Rolling Talos/Kubernetes upgrade with health checks
 ├── postgresql_backup.sh          # Logical pg_dump backups (redundancy alongside Barman)
 ├── BOOTSTRAP.MD                  # Detailed bootstrap instructions
@@ -162,6 +163,7 @@ talosctl gen config magi https://10.1.20.10:6443 \
   --config-patch-control-plane @patches/vip.yaml \
   --config-patch-control-plane @patches/metrics.yaml \
   --config-patch-control-plane @patches/control-plane-resources.yaml \
+  --config-patch-worker @patches/user-namespaces.yaml \
   --output out/
 
 # Apply configuration updates

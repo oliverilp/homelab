@@ -31,6 +31,9 @@ spec:
                         values:
                           - k8s-worker-01
           automountServiceAccountToken: false
+          # gitea-registry: mkv-strip-external-secret.yaml.
+          imagePullSecrets:
+            - name: gitea-registry
           enableServiceLinks: false
           hostIPC: false
           hostNetwork: false

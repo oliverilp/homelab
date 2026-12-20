@@ -1,0 +1,17 @@
+# Layer cache + snapshots (/home/user/.local/share/buildkit). RBD ext4:
+# overlayfs works rootless on kernel >= 5.11 (Talos 6.18), no fuse-overlayfs.
+# GC caps use at 7GB (--oci-worker-gc-keepstorage). Disposable, so not snapshotted.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: buildkit-cache-pvc
+  namespace: buildkit
+  annotations:
+    snapshot.homelab/enabled: "false"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 10Gi

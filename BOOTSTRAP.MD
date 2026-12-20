@@ -70,6 +70,7 @@ talosctl gen config magi https://10.1.20.10:6443 \
 --config-patch-control-plane @patches/vip.yaml \
 --config-patch-control-plane @patches/metrics.yaml \
 --config-patch-control-plane @patches/control-plane-resources.yaml \
+--config-patch-worker @patches/user-namespaces.yaml \
 --output out/
 ```
 

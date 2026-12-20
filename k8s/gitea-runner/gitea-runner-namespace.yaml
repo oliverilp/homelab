@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea-runner
+  labels:
+    name: gitea-runner
+    # baseline: the runner's Role can create pods here, so this is what caps a
+    # compromised runner (no privileged, hostPath, host namespaces, extra caps
+    # or Unconfined seccomp). warn stays baseline: job images run as root, and
+    # restricted warnings would come back on every job pod create.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: baseline
+    pod-security.kubernetes.io/warn-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+---
+# Job pods run as this SA; the runner already sets automountServiceAccountToken: false
+# on them. The runner itself uses the gitea-runner SA (gitea-runner-rbac.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: gitea-runner
+automountServiceAccountToken: false

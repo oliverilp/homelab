@@ -1,0 +1,178 @@
+# Egress: default deny.
+# - Runner: API server, Gitea :3000, internal Traefik (action downloads from
+#   ROOT_URL), nodejs.org (Node.js for JS actions).
+# - Job pods: DNS, internal Traefik (checkout, registry login), the runner's
+#   transfer/cache ports, buildkitd. Nothing else: no API server, host,
+#   remote-node, other namespaces or internet. Builds fetch from buildkitd's
+#   network (k8s/buildkit), not the job's.
+# Add from Hubble drops: hubble observe -n gitea-runner --verdict DROPPED
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: gitea-runner
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+
+---
+# DNS through Cilium's proxy, which toFQDNs needs to learn the IPs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-cilium-dns-egress
+  namespace: gitea-runner
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+
+---
+# git.oliverilp.ee → 10.1.20.51, translated by Cilium to the internal Traefik
+# pods (:8443) before policy. Runner: action archives (DEFAULT_ACTIONS_URL=self
+# sends ROOT_URL). Jobs: actions/checkout, docker login.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-internal-egress
+  namespace: gitea-runner
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              traefik-instance: internal
+      ports:
+        - protocol: TCP
+          port: 8443
+
+---
+# Runner → kube-apiserver (job pods, exec, logs). The kube-apiserver entity is
+# just the control-plane endpoints, narrower than the host/remote-node:6443
+# used elsewhere in this repo. Job pods get no such rule.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-runner-apiserver-egress
+  namespace: gitea-runner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea-runner
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runner-gitea-egress
+  namespace: gitea-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea-runner
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitea
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gitea
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Node.js for JavaScript actions (act/runner/node.go): tarball from nodejs.org/dist,
+# checked against the SHA-256 pinned in the runner release. Prefetched at start.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-runner-nodejs-egress
+  namespace: gitea-runner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gitea-runner
+  egress:
+    - toFQDNs:
+        - matchName: nodejs.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+
+---
+# Job pods → their runner (pod IP).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-jobs-runner-egress
+  namespace: gitea-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: gitea-runner
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gitea-runner
+      ports:
+        - protocol: TCP
+          port: 8088
+        - protocol: TCP
+          port: 8089
+
+---
+# Job pods → buildkitd (mTLS, client cert from gitea-runner-buildkit-certificate.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-jobs-buildkit-egress
+  namespace: gitea-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: gitea-runner
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: buildkit
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: buildkitd
+      ports:
+        - protocol: TCP
+          port: 1234

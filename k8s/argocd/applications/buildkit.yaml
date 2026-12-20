@@ -1,0 +1,34 @@
+# Wave 20, beside gitea-runner. Also owns cluster-scoped ClusterIssuers and the
+# buildkit-ca Certificate in cert-manager. Needs talos/patches/user-namespaces.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: buildkit
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "20"
+spec:
+  project: default
+  source:
+    repoURL: 'http://git.oliverilp.ee:3000/oliverilp/homelab.git'
+    path: k8s/buildkit
+    targetRevision: HEAD
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: buildkit
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

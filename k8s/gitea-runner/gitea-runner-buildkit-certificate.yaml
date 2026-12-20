@@ -1,0 +1,24 @@
+# mTLS client cert for buildkitd (k8s/buildkit), mounted read-only into every job
+# pod at /etc/buildkit/certs (pod_template in gitea-runner-configmap.yaml):
+# ca.crt, tls.crt, tls.key. buildkitd accepts any cert signed by buildkit-ca, so
+# this Secret is the credential; it never leaves this namespace.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: buildkit-client
+  namespace: gitea-runner
+spec:
+  secretName: buildkit-client-tls
+  commonName: gitea-runner-jobs
+  usages:
+    - client auth
+  duration: 2160h    # 90d; job pods mount the Secret fresh, no restart needed
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: buildkit-ca-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io

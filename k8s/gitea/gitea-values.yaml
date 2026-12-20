@@ -8,7 +8,7 @@ deployment:
   annotations:
     # Chart checksums only the OAuth settings: ESO Secrets, the inline config
     # (gitea-inline-config) and the init scripts (gitea-init) restart nothing on change.
-    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth,gitea-ssh-host-key,gitea-inline-config,gitea-init"
+    secret.reloader.stakater.com/reload: "gitea-app-ini,gitea-admin,gitea-oauth,gitea-ssh-host-key,gitea-runner-registration-token,gitea-inline-config,gitea-init"
 
   gitea:
     image: &image
@@ -39,13 +39,30 @@ deployment:
       - name: ssh-host-key
         mountPath: /etc/gitea/ssh
         readOnly: true
+      - name: runner-registration-token
+        mountPath: /etc/gitea/runner
+        readOnly: true
+    # Preset instance-level runner registration token (services/actions/init.go):
+    # read on every start, fatal if < 32 bytes or if the non-_FILE variable is set
+    # too. Inserting it deactivates every other instance token. Same Bitwarden
+    # secret as k8s/gitea-runner, so the runner registers with no UI step.
+    # "Reset registration token" in the UI deactivates it for good (a preset
+    # value is never reactivated): then rotate it in Bitwarden.
+    # Also lands in init-directories/init-app-ini, which ignore it.
+    env:
+      - name: GITEA_RUNNER_REGISTRATION_TOKEN_FILE
+        value: /etc/gitea/runner/token
 
-  # Pinned SSH host key (gitea-external-secrets.yaml). 0440 + fsGroup 1000: uid
-  # 1000 reads it via the group.
+  # Pinned SSH host key and runner registration token (gitea-external-secrets.yaml).
+  # 0440 + fsGroup 1000: uid 1000 reads them via the group.
   volumes:
     - name: ssh-host-key
       secret:
         secretName: gitea-ssh-host-key
+        defaultMode: 0440
+    - name: runner-registration-token
+      secret:
+        secretName: gitea-runner-registration-token
         defaultMode: 0440
 
   # Init containers default to the chart's appVersion; keep them on the same tag.

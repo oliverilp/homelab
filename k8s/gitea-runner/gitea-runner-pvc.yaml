@@ -1,0 +1,15 @@
+# /data: .runner (registration UUID + token, a secret), the actions/cache and
+# artifact store (cache.size_limit 2GB), downloaded Node.js and action archives.
+# Snapshotted by k8s/volume-snapshots like every ceph-block PVC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitea-runner-data-pvc
+  namespace: gitea-runner
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 5Gi

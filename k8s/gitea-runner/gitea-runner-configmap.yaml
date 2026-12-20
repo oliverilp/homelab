@@ -1,0 +1,114 @@
+# gitea-runner config, keys per internal/pkg/config/config.example.yaml @ v6.2.1
+# (unknown keys fail the load; ${NAME} expands from the runner's env, unset = error).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gitea-runner-config
+  namespace: gitea-runner
+data:
+  config.yaml: |
+    log:
+      level: info
+
+    runner:
+      # Registration UUID + token: a secret, kept on the PVC.
+      file: /data/.runner
+      capacity: 1
+      # Job timeout. Also caps job pods via activeDeadlineSeconds.
+      timeout: 1h
+      # Below terminationGracePeriodSeconds (1800): a stopping runner gives running
+      # jobs 25m, then cancels them. The examples' 3h would stall Talos drains.
+      shutdown_timeout: 25m
+      # Config labels win over GITEA_RUNNER_LABELS and the .runner file
+      # (resolveLabels), so a change here applies on restart without re-registering.
+      # Ubuntu 26.04 (= ubuntu-latest), ~650 MiB compressed: docker CLI + buildx
+      # plugin (no daemon; builds go to buildkitd), git, Node 24. Dated tag +
+      # digest: upstream rebuilds monthly and on every push.
+      labels:
+        - "ubuntu-latest:kubernetes://docker.gitea.com/runner-images:ubuntu-26.04-v26.12.16@sha256:84d1dc7112959c55e75b4c91d6c8877d2a03a8bdbe7f0d3fdcd2b54924dd90ce"
+      # Node.js for JS actions: fetched from nodejs.org (SHA-256 pinned per runner
+      # release) into $HOME/.cache/act, then copied into job pods.
+
+    cache:
+      # Serves actions/cache and, with v2, artifact uploads. Job pods reach it on
+      # the pod IP (cache.host empty = detected).
+      enabled: true
+      dir: /data/cache
+      port: 8088
+      size_limit: 2GB
+
+    kubernetes:
+      namespace: gitea-runner
+      transfer:
+        # Job pods fetch actions/workspaces from the runner over the pod network
+        # (pinned self-signed cert + one-time token per copy, source-IP checked).
+        # direct: a NetworkPolicy mistake fails the job instead of silently
+        # falling back to pods/exec through the API server.
+        mode: direct
+        port: 8089
+        # image empty = this pod's single container image (gitea/runner).
+      pod_template:
+        spec:
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # Merges into the runner's transfer init container (copies gitea-runner
+            # into the act volume).
+            - name: gitea-runner-transfer
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+          containers:
+            - name: job
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 2Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                # mTLS client cert for tcp://buildkitd.buildkit.svc.cluster.local:1234
+                # (gitea-runner-buildkit-certificate.yaml).
+                - name: buildkit-client-tls
+                  mountPath: /etc/buildkit/certs
+                  readOnly: true
+            - name: $services
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 1Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+          volumes:
+            - name: buildkit-client-tls
+              secret:
+                secretName: buildkit-client-tls
+            # Same names as the runner's own emptyDirs, so these replace them:
+            # bounded, so a runaway job is evicted instead of filling /var.
+            - name: workspace
+              emptyDir:
+                sizeLimit: 4Gi
+            - name: act
+              emptyDir:
+                sizeLimit: 2Gi
+
+    metrics:
+      # /healthz (liveness), /readyz (503 while polling Gitea fails), /metrics.
+      # No auth: ingress on 9101 is kubelet-only (gitea-runner-networkpolicy.yaml).
+      enabled: true
+      addr: ":9101"

@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: buildkit
+  labels:
+    name: buildkit
+    # privileged only for seccomp Unconfined (rootlesskit needs unshare/mount);
+    # baseline rejects that. The container itself is not privileged: it runs
+    # as uid 1000 with only SETUID/SETGID in its bounding set.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/audit-version: latest
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: buildkit
+automountServiceAccountToken: false

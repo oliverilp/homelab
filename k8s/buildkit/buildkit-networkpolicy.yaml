@@ -1,0 +1,37 @@
+# Ingress: default deny. Only Gitea job pods reach buildkitd, and only with a
+# client cert from buildkit-ca (mTLS). Probes are exec, no kubelet ingress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: buildkit
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+---
+# Job pods carry app.kubernetes.io/managed-by=gitea-runner (set by the runner,
+# act/container/kubernetes.go); only the runner SA can create pods there.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gitea-runner-jobs
+  namespace: buildkit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: buildkitd
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitea-runner
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: gitea-runner
+      ports:
+        - protocol: TCP
+          port: 1234
