@@ -19,10 +19,10 @@ spec:
         releaseName: traefik-public
         valueFiles:
           - $values/k8s/traefik/traefik-public/traefik-public-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       path: k8s/traefik/traefik-public
       targetRevision: HEAD
   destination:
@@ -57,7 +57,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: "git@github.com:oliverilp/homelab.git"
+    repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
     path: k8s/traefik/error-pages
     targetRevision: HEAD
   destination:
@@ -98,10 +98,10 @@ spec:
         releaseName: traefik-internal
         valueFiles:
           - $values/k8s/traefik/traefik-internal/traefik-internal-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       path: k8s/traefik/traefik-internal
       targetRevision: HEAD
   destination:

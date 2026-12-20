@@ -17,10 +17,10 @@ spec:
         releaseName: rook-ceph
         valueFiles:
           - $values/k8s/rook-ceph/rook-ceph-operator-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       path: k8s/rook-ceph/operator
       targetRevision: HEAD
   destination:

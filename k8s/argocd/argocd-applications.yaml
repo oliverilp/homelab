@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: 'git@github.com:oliverilp/homelab.git'  # SSH for private repo
+    repoURL: 'http://git.oliverilp.ee:3000/oliverilp/homelab.git'  # in-cluster Gitea (hostAliases in argocd-values.yaml)
     path: k8s/argocd/applications
     targetRevision: HEAD
   destination:

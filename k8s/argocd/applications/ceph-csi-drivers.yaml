@@ -17,7 +17,7 @@ spec:
         releaseName: ceph-csi-drivers
         valueFiles:
           - $values/k8s/rook-ceph/ceph-csi-drivers-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
   destination:

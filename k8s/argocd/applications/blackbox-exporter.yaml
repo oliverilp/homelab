@@ -16,10 +16,10 @@ spec:
       helm:
         valueFiles:
           - $values/k8s/blackbox-exporter/blackbox-exporter-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       path: k8s/blackbox-exporter
       targetRevision: HEAD
       directory:

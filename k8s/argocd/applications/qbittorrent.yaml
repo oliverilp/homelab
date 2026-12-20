@@ -10,7 +10,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: 'git@github.com:oliverilp/homelab.git'
+    repoURL: 'http://git.oliverilp.ee:3000/oliverilp/homelab.git'
     path: k8s/qbittorrent
     targetRevision: HEAD
   destination:

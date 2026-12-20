@@ -16,7 +16,7 @@ spec:
       helm:
         valueFiles:
           - $values/k8s/metrics-server/metrics-server-values.yaml
-    - repoURL: "git@github.com:oliverilp/homelab.git"
+    - repoURL: "http://git.oliverilp.ee:3000/oliverilp/homelab.git"
       targetRevision: HEAD
       ref: values
   destination:
