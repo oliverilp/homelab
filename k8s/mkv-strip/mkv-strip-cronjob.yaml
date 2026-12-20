@@ -50,7 +50,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: mkv-strip
-              image: ghcr.io/oliverilp/mkv-strip:2026.12.12@sha256:dea1b085993bd83833348f2b92f4360212bbb378fba84cb0145be2525f0953ba
+              image: git.oliverilp.ee/oliverilp/mkv-strip:2026.12.20@sha256:98bb9ee99e0d72105f59360eefe3609fa64115526e6ca839a7d6a902b1837292
               imagePullPolicy: IfNotPresent
               env:
                 - name: TZ
