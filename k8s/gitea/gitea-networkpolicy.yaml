@@ -1,6 +1,6 @@
 # Ingress: default deny. The only ways in are the internal Traefik (web/git
-# over HTTPS, git over SSH), Argo CD's repo-server, the Actions runner,
-# Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly replication,
+# over HTTPS, git over SSH), Argo CD's repo-server, the Actions runner and its
+# jobs, Prometheus, kubelet probes, Gitea → its Dragonfly, Dragonfly replication,
 # and the Dragonfly operator.
 # No public Traefik, no node CIDR.
 apiVersion: networking.k8s.io/v1
@@ -69,8 +69,8 @@ spec:
 
 ---
 # Actions runner: registration, task polling and log/state reports against
-# http://gitea-http.gitea.svc.cluster.local:3000. The runner pod only; its job
-# pods (same namespace) come in through the internal Traefik like any client.
+# http://gitea-http.gitea.svc.cluster.local:3000. Its job pods too: they get that
+# address as server_url (checkout, API, artifacts), not ROOT_URL.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -90,6 +90,12 @@ spec:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: gitea-runner
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gitea-runner
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/managed-by: gitea-runner
     ports:
     - protocol: TCP
       port: 3000

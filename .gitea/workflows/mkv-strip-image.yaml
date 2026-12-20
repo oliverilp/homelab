@@ -71,8 +71,8 @@ jobs:
         shell: bash
         run: |
           tag="$(TZ=Europe/Tallinn date '+%Y.%-m.%-d')"
-          # server_url is ROOT_URL with its trailing slash.
-          source="${GITHUB_SERVER_URL%/}/${GITHUB_REPOSITORY}"
+          # Not GITHUB_SERVER_URL: that's the runner's in-cluster gitea-http:3000.
+          source="https://${IMAGE_NAME%%/*}/${GITHUB_REPOSITORY}"
           docker buildx build --push --target runtime \
             -f jobs/mkv-strip/Dockerfile \
             -t "${IMAGE_NAME}:${tag}" \

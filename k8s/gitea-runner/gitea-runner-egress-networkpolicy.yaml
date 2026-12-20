@@ -1,10 +1,10 @@
 # Egress: default deny.
 # - Runner: API server, Gitea :3000, internal Traefik (action downloads from
 #   ROOT_URL), nodejs.org (Node.js for JS actions).
-# - Job pods: DNS, internal Traefik (checkout, registry login), the runner's
-#   transfer/cache ports, buildkitd. Nothing else: no API server, host,
-#   remote-node, other namespaces or internet. Builds fetch from buildkitd's
-#   network (k8s/buildkit), not the job's.
+# - Job pods: DNS, Gitea :3000 (checkout, API), internal Traefik (registry
+#   login), the runner's transfer/cache ports, buildkitd. Nothing else: no API
+#   server, host, remote-node, other namespaces or internet. Builds fetch from
+#   buildkitd's network (k8s/buildkit), not the job's.
 # Add from Hubble drops: hubble observe -n gitea-runner --verdict DROPPED
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -94,6 +94,35 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/name: gitea-runner
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gitea
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gitea
+      ports:
+        - protocol: TCP
+          port: 3000
+
+---
+# Job pods → Gitea HTTP. Jobs get server_url/api_url/ACTIONS_RUNTIME_URL = the
+# runner's registration address (gitea-http:3000), not ROOT_URL; runner.envs
+# can't override it (act/runner/run_context.go returns before the env override
+# when Gitea sends the context). Same endpoint jobs already reach via Traefik;
+# SSH (2222) stays closed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-jobs-gitea-egress
+  namespace: gitea-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: gitea-runner
   policyTypes:
     - Egress
   egress:

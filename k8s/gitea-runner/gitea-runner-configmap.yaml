@@ -28,14 +28,9 @@ data:
         - "ubuntu-latest:kubernetes://docker.gitea.com/runner-images:ubuntu-26.04-v26.12.16@sha256:84d1dc7112959c55e75b4c91d6c8877d2a03a8bdbe7f0d3fdcd2b54924dd90ce"
       # Node.js for JS actions: fetched from nodejs.org (SHA-256 pinned per runner
       # release) into $HOME/.cache/act, then copied into job pods.
-      # Jobs get server_url = the runner's GITEA_INSTANCE_URL (gitea-http:3000),
-      # which job pods can't reach: checkout hung on connect. Override to the
-      # public URL (internal Traefik, allowed) per act/runner/run_context.go
-      # setInstanceURLs + the GITHUB_* env override. Also fixes the image's
-      # org.opencontainers.image.source label.
-      envs:
-        GITHUB_SERVER_URL: https://git.oliverilp.ee
-        GITHUB_API_URL: https://git.oliverilp.ee/api/v1
+      # Jobs get server_url = GITEA_INSTANCE_URL (gitea-http:3000), not ROOT_URL.
+      # envs GITHUB_SERVER_URL is ignored when Gitea sends the context, so job pods
+      # reach gitea:3000 directly (allow-jobs-gitea-egress).
 
     cache:
       # Serves actions/cache and, with v2, artifact uploads. Job pods reach it on
