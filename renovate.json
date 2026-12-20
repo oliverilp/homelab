@@ -124,6 +124,12 @@
       "matchPackageNames": ["gitea", "docker.gitea.com/gitea"],
       "matchUpdateTypes": ["major"],
       "automerge": false
+    },
+    {
+      "description": "Argo app sources pointing at this repo (targetRevision HEAD, 55 of them): nothing to update. The :3000 URL resolves only inside Argo (hostAliases → gitea-http ClusterIP); from the renovate pod each git ls-remote hangs ~134s on a policy drop.",
+      "matchDatasources": ["git-tags"],
+      "matchPackageNames": ["http://git.oliverilp.ee:3000/oliverilp/homelab.git"],
+      "enabled": false
     }
   ],
   "osvVulnerabilityAlerts": true,
