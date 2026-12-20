@@ -1,0 +1,84 @@
+# Egress: default deny, then DNS, git.oliverilp.ee (internal Traefik) and
+# internet :443. No allowlist: datasources span Docker Hub, ghcr, quay,
+# registry.k8s.io, every Helm repo, the Terraform registry and GitHub, and
+# change with each new dependency. No API server, cluster or LAN.
+# Drops: hubble observe -n renovate --verdict DROPPED
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: renovate
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+
+---
+# DNS through Cilium's proxy (same rule as every namespace; gives Hubble the
+# names behind the :443 flows).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-cilium-dns-egress
+  namespace: renovate
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+
+---
+# git.oliverilp.ee → 10.1.20.51, translated by Cilium to the internal Traefik
+# pods (:8443) before policy: Gitea API, git clone/push, container registry.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-traefik-internal-egress
+  namespace: renovate
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              traefik-instance: internal
+      ports:
+        - protocol: TCP
+          port: 8443
+
+---
+# Registries, Helm repos, GitHub (release notes, github-tags), OSV database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-internet-https-egress
+  namespace: renovate
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

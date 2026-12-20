@@ -1,0 +1,10 @@
+# Ingress: none. Renovate is a batch client with no ports or probes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: renovate
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

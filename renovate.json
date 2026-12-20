@@ -4,10 +4,6 @@
     "config:recommended"
   ],
   "timezone": "Europe/Tallinn",
-  "ignorePaths": [
-    "k8s/mkv-strip/mkv-strip-cronjob.yaml",
-    "k8s/mkv-strip/mkv-strip-job.yaml"
-  ],
   "kubernetes": {
     "managerFilePatterns": [
       "/^k8s/.*\\.yaml$/"
@@ -71,6 +67,15 @@
       "automerge": true
     },
     {
+      "description": "mkv-strip from the Gitea registry, published by .gitea/workflows/mkv-strip-image.yaml only after its test stage passes on main. Tags YYYY.M.D.<run_number>; the optional 4th part also accepts the old 3-part tags. A year rollover counts as major, so automerge covers every update type. No age gate (own image, already tested); ignoreTests because nothing runs CI on k8s/ and Gitea reports a commit with no statuses as pending, so the PR would never merge.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["git.oliverilp.ee/oliverilp/mkv-strip"],
+      "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d{1,2})\\.(?<patch>\\d{1,2})(?:\\.(?<build>\\d+))?$",
+      "minimumReleaseAge": null,
+      "ignoreTests": true,
+      "automerge": true
+    },
+    {
       "description": "Critical infra: hold minor updates for the weekend so I have time to fix breakage. Patch releases are left to merge as soon as they are green.",
       "matchPackageNames": [
         "cilium",
@@ -80,7 +85,8 @@
         "argo-cd",
         "kube-prometheus-stack",
         "authentik",
-        "nextcloud"
+        "nextcloud",
+        "gitea"
       ],
       "matchUpdateTypes": ["minor"],
       "automergeSchedule": ["every weekend"]
@@ -112,10 +118,17 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["registry.k8s.io/sig-storage/snapshot-controller"],
       "automerge": false
+    },
+    {
+      "description": "Never auto-merge Gitea majors: old and new pods run side by side while the new one migrates the DB (snapshot gitea-data-pvc first), and Gitea's own Argo app reads from Gitea. Only the chart is tracked today; the image tag in gitea-values.yaml is not (helm-values matches only values.yaml).",
+      "matchPackageNames": ["gitea", "docker.gitea.com/gitea"],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
     }
   ],
+  "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "Dependabot alerts on, security updates off (they would compete with Renovate). Covers .github/workflows only: GHSA has no container or Helm ecosystem.",
+    "description": "Forced onto OSV fix PRs (Dependabot alerts are GitHub-only). OSV maps only language datasources (npm, PyPI, Go, Maven, crates, NuGet, …): nothing here uses one yet, so Docker, Helm, Terraform and Actions get no alerts.",
     "minimumReleaseAge": null,
     "schedule": ["at any time"],
     "automergeSchedule": ["at any time"]

@@ -1,0 +1,27 @@
+# Global (self-hosted) config. Repo behaviour lives in /renovate.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: renovate-config
+  namespace: renovate
+data:
+  config.js: |
+    module.exports = {
+      platform: 'gitea',
+      endpoint: 'https://git.oliverilp.ee/api/v1',
+      repositories: ['oliverilp/homelab'],
+      autodiscover: false,
+      // renovate.json exists; never open an onboarding PR if it goes missing.
+      onboarding: false,
+      hostRules: [
+        {
+          // The platform token is registered for hostType gitea only; the
+          // docker datasource needs its own rule for git.oliverilp.ee/v2.
+          // Any non-empty username works with a token.
+          hostType: 'docker',
+          matchHost: 'git.oliverilp.ee',
+          username: 'renovate',
+          password: process.env.RENOVATE_TOKEN,
+        },
+      ],
+    };
