@@ -70,10 +70,15 @@ jobs:
         if: github.event_name != 'pull_request'
         shell: bash
         run: |
-          tag="$(TZ=Europe/Tallinn date '+%Y.%-m.%-d')"
+          # Unique per run: Gitea deletes a version (and its manifest) when its tag
+          # is re-pushed (manifest.go DeletePackageVersionAndReferences), so a
+          # same-day YYYY.M.D rebuild would orphan the digest k8s/mkv-strip pins.
+          tag="$(TZ=Europe/Tallinn date '+%Y.%-m.%-d').${GITHUB_RUN_NUMBER:?}"
           # Not GITHUB_SERVER_URL: that's the runner's in-cluster gitea-http:3000.
           source="https://${IMAGE_NAME%%/*}/${GITHUB_REPOSITORY}"
-          docker buildx build --push --target runtime \
+          # --provenance=false: one manifest, no index + attestation, so each build
+          # is 1 package version (+ latest) and the keep-10 cleanup rule ≈ 10 builds.
+          docker buildx build --push --target runtime --provenance=false \
             -f jobs/mkv-strip/Dockerfile \
             -t "${IMAGE_NAME}:${tag}" \
             -t "${IMAGE_NAME}:latest" \
