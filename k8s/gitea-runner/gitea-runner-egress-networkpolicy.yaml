@@ -2,9 +2,9 @@
 # - Runner: API server, Gitea :3000, internal Traefik (action downloads from
 #   ROOT_URL), nodejs.org (Node.js for JS actions).
 # - Job pods: DNS, Gitea :3000 (checkout, API), internal Traefik (registry
-#   login), the runner's transfer/cache ports, buildkitd. Nothing else: no API
-#   server, host, remote-node, other namespaces or internet. Builds fetch from
-#   buildkitd's network (k8s/buildkit), not the job's.
+#   login), the runner's transfer/cache ports, buildkitd, auth.docker.io (token
+#   realm). Nothing else: no API server, host, remote-node, other namespaces or
+#   other internet. Layers are pulled by buildkitd (k8s/buildkit), not the job.
 # Add from Hubble drops: hubble observe -n gitea-runner --verdict DROPPED
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -152,6 +152,30 @@ spec:
   egress:
     - toFQDNs:
         - matchName: nodejs.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+
+---
+# Registry token realms for buildkitd's pulls. With a buildx session attached,
+# buildkitd delegates token fetches to the client (buildkit
+# util/resolver/authorizer.go → session authprovider.FetchToken), so the job
+# pod calls the realm itself; blocked = "failed to authorize: DeadlineExceeded".
+# Layers still come from buildkitd. Add a realm per new base-image registry
+# (ghcr.io: ghcr.io). git.oliverilp.ee's realm goes via Traefik.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-jobs-registry-auth-egress
+  namespace: gitea-runner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: gitea-runner
+  egress:
+    - toFQDNs:
+        - matchName: auth.docker.io
       toPorts:
         - ports:
             - port: "443"
