@@ -14,7 +14,7 @@ spec:
   sources:
     - repoURL: https://traefik.github.io/charts
       chart: traefik
-      targetRevision: 43.3.0
+      targetRevision: 43.3.1
       helm:
         releaseName: traefik-public
         valueFiles:
@@ -93,7 +93,7 @@ spec:
   sources:
     - repoURL: https://traefik.github.io/charts
       chart: traefik
-      targetRevision: 43.3.0
+      targetRevision: 43.3.1
       helm:
         releaseName: traefik-internal
         valueFiles:
